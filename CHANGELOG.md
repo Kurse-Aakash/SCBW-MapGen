@@ -12,8 +12,12 @@ version that made it. The version goes up whenever the generated maps change.
   lobby, with placeholders such as `{players}` and `{seed}`. The defaults are unchanged,
   so maps come out byte for byte as before.
 * `maps.json` also lists each map's name, description and file names.
-* `check-deps.sh` checks the Python version, packages, Tkinter, drag and drop and tileset
-  files, and prints install commands for anything missing.
+* Setup check built into the program: `bw_mapgen.py --check`, `mapgen_gui.py --check`, the
+  *Check setup* button in the app, and `check-deps.sh` (now a thin wrapper). It reports the
+  Python version, packages, Tkinter, drag and drop and tileset files, and prints install
+  commands matched to the Python in use (`python3.12-tkinter` for Python 3.12 on
+  Enterprise Linux; `python3.12-tk` on Debian/Ubuntu). The generator and the app print the
+  same report, instead of crashing, when something they need is missing.
 
 ## 2.2
 * 8-player maps get a "crossroads" centre: a ring of eight curved cliff ridges with lanes

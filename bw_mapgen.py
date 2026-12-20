@@ -53,6 +53,7 @@ import math
 import os
 import random
 import struct
+import sys
 import time
 import zlib
 from dataclasses import dataclass, field
@@ -3882,6 +3883,169 @@ def overview(paths, labels, out_path, thumb=420):
     sheet.save(out_path)
 
 
+# ---------------------------------------------------------------- setup check (--check)
+GENERATOR_PACKAGES = (("numpy", "numpy"), ("scipy", "scipy"), ("PIL", "Pillow"))   # (import, pip name)
+TILESET_EXTS = ("cv5", "vf4", "vx4ex", "vr4", "wpe")
+
+
+def _which(cmd):
+    import shutil
+    return shutil.which(cmd)
+
+
+def _owner_package(path):
+    """The distribution package a file comes from (rpm or dpkg), or ''."""
+    import subprocess
+    if not path:
+        return ""
+    for cmd in (["rpm", "-qf", "--qf", "%{NAME}", path], ["dpkg", "-S", path]):
+        if not _which(cmd[0]):
+            continue
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out.returncode == 0 and out.stdout.strip():
+            name = out.stdout.strip().splitlines()[0]
+            return name.split(":")[0].strip() if cmd[0] == "dpkg" else name.strip()
+    return ""
+
+
+def install_hints(manager, owner, missing_pip, need_tk, python="python3"):
+    """Commands that install what's missing. manager: 'apt', 'dnf', 'pacman', 'zypper' or None;
+    owner: the package this Python comes from ('' if not from one). Tkinter comes in a
+    package matching the exact Python: on Enterprise Linux 9, python3.12 needs
+    python3.12-tkinter (python3-tkinter only serves the system's Python 3.9), and Debian's
+    /usr/bin/python3.12 belongs to python3.12-minimal, whose Tkinter is python3.12-tk."""
+    out = []
+    base = owner[:-len("-minimal")] if owner.endswith("-minimal") else owner
+    versioned = base.startswith("python3.") and base[len("python3."):].isdigit()
+    if need_tk:
+        if manager == "apt":
+            out.append(f"sudo apt install {base + '-tk' if versioned else 'python3-tk'}")
+        elif manager == "dnf":
+            out.append(f"sudo dnf install {(base or 'python3') + '-tkinter'}")
+            out.append("(if dnf stops at a repository that won't load, add --disablerepo=NAME for that repository)")
+        elif manager == "pacman":
+            out.append("sudo pacman -S tk")
+        elif manager == "zypper":
+            out.append(f"sudo zypper install {(base or 'python3') + '-tk'}")
+        else:
+            out.append("install Tkinter for this Python from your system's packages")
+        if not owner:
+            out.append(f"({python} isn't from a system package: add Tkinter the way that Python was installed)")
+        out.append("or, without system packages (uv's own Python builds include Tkinter, https://docs.astral.sh/uv/):")
+        out.append("  uv venv --managed-python --python 3.12 .venv && . .venv/bin/activate && "
+                   "uv pip install -r requirements-gui.txt")
+    if missing_pip:
+        out.append(f"{python} -m pip install --user {' '.join(missing_pip)}   "
+                   f"(or: {python} -m pip install -r requirements-gui.txt)")
+        out.append(f"(if pip refuses with 'externally-managed-environment': {python} -m venv "
+                   "--system-site-packages .venv && . .venv/bin/activate && pip install -r requirements-gui.txt)")
+    return out
+
+
+def check_environment(tileset_dir=FOLDER):
+    """What this machine has for the generator and the desktop app. Returns a dict with
+    rows [(kind, text)] where kind is 'head', 'ok', 'fail' or 'note'; hints (install
+    commands); generator_ready; app_ready. Needs only the standard library."""
+    import importlib
+    import importlib.metadata as md
+    import importlib.util
+    rows, missing_pip, need_tk = [], [], False
+    py = sys.executable or "python3"
+    rows.append(("head", f"Python ({py})"))
+    v = sys.version_info
+    rows.append(("ok" if v >= (3, 9) else "fail", f"Python {v.major}.{v.minor}.{v.micro}" +
+                 ("" if v >= (3, 9) else " (needs 3.9 or newer)")))
+    gen_ok = v >= (3, 9)
+    rows.append(("head", "Generator (bw_mapgen.py)"))
+    for mod, pip in GENERATOR_PACKAGES:
+        if importlib.util.find_spec(mod) is None:
+            rows.append(("fail", f"{pip} missing"))
+            missing_pip.append(pip)
+            gen_ok = False
+        else:
+            try:
+                ver = md.version(pip)
+            except md.PackageNotFoundError:
+                ver = "(version unknown)"
+            rows.append(("ok", f"{pip} {ver}"))
+    rows.append(("head", "Desktop app (mapgen_gui.py)"))
+    app_ok = gen_ok
+    try:
+        import tkinter
+        rows.append(("ok", f"Tkinter (Tk {tkinter.TkVersion})"))
+        tk_ok = True
+    except ImportError:
+        rows.append(("fail", "Tkinter missing"))
+        need_tk, app_ok, tk_ok = True, False, False
+    if tk_ok and importlib.util.find_spec("PIL") is not None:
+        try:
+            importlib.import_module("PIL.ImageTk")
+            rows.append(("ok", "Pillow ImageTk (map previews in the app)"))
+        except ImportError:
+            rows.append(("note", "Pillow ImageTk not usable: previews won't show in the app"))
+    if importlib.util.find_spec("tkinterdnd2") is not None:
+        try:
+            ver = md.version("tkinterdnd2")
+        except md.PackageNotFoundError:
+            ver = ""
+        rows.append(("ok", f"tkinterdnd2 {ver} (drag and drop)".replace("  ", " ")))
+    else:
+        rows.append(("note", "tkinterdnd2 missing: drag and drop is off (Browse and the file picker still work)"))
+        missing_pip.append("tkinterdnd2")
+    if sys.platform.startswith("linux"):
+        if _which("xdg-open"):
+            rows.append(("ok", "xdg-open (opens folders and previews)"))
+        else:
+            rows.append(("note", "xdg-open missing: the Show/Open buttons won't work (package xdg-utils)"))
+        if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+            rows.append(("ok", "a display is available"))
+        else:
+            rows.append(("note", "no display found ($DISPLAY / $WAYLAND_DISPLAY): the app needs a desktop "
+                                 "session; the command line works anyway"))
+    rows.append(("head", f"Tileset files ({tileset_dir})"))
+    ready = []
+    for t in ORDER:
+        if t == "install":
+            continue
+        have = sum(os.path.isfile(os.path.join(tileset_dir, f"{t}.{e}")) for e in TILESET_EXTS)
+        if have == len(TILESET_EXTS):
+            rows.append(("ok", f"{t} ready"))
+            ready.append(t)
+        elif have:
+            rows.append(("note", f"{t}: {have} of {len(TILESET_EXTS)} files"))
+    if not ready:
+        rows.append(("note", "no complete tileset yet: link or drop the files in the app, or see tileset/README.md"))
+    manager = next((m for m, cmd in (("apt", "apt-get"), ("dnf", "dnf"), ("pacman", "pacman"),
+                                     ("zypper", "zypper")) if _which(cmd)), None)
+    owner = _owner_package(os.path.realpath(py)) if need_tk else ""
+    hints = install_hints(manager, owner, missing_pip, need_tk, os.path.basename(py))
+    return dict(rows=rows, hints=hints, generator_ready=gen_ok, app_ready=app_ok, tilesets=ready)
+
+
+def format_check(result, color=False):
+    marks = {"ok": ("✔", "32"), "fail": ("✘", "31"), "note": ("•", "33")}
+    lines = []
+    for kind, text in result["rows"]:
+        if kind == "head":
+            lines.append(text)
+        else:
+            mark, code = marks[kind]
+            lines.append(f"  {chr(27)}[{code}m{mark}{chr(27)}[0m {text}" if color else f"  {mark} {text}")
+    if result["hints"]:
+        lines += ["", "To install what's missing:"] + ["  " + h for h in result["hints"]]
+    lines.append("")
+    if result["app_ready"]:
+        lines.append("Ready: python3 mapgen_gui.py  (or the command line: python3 bw_mapgen.py --help)")
+    elif result["generator_ready"]:
+        lines.append("The command line is ready (python3 bw_mapgen.py --help); the desktop app needs the items marked ✘.")
+    else:
+        lines.append("Not ready yet: install the items marked ✘ above.")
+    return "\n".join(lines)
+
+
 def main(argv=None):
     global NATURAL_WALL, NAME_TEMPLATE, DESCRIPTION_TEMPLATE, CODE_IN_DESCRIPTION
     p = argparse.ArgumentParser(description="Random StarCraft / Brood War maps.",
@@ -3914,7 +4078,18 @@ def main(argv=None):
     p.add_argument("--no-code-in-description", action="store_true",
                    help="don't add the map code and generator version to the description")
     p.add_argument("--quiet", action="store_true", help="only print the maps kept")
+    p.add_argument("--check", action="store_true",
+                   help="check this machine's setup (Python, packages, Tkinter, tileset files), "
+                        "print install commands for anything missing, and exit")
     args = p.parse_args(argv)
+    if args.check:
+        result = check_environment(os.path.abspath(args.tileset_dir))
+        print(format_check(result, color=sys.stdout.isatty()))
+        sys.exit(0 if result["app_ready"] else 1)
+    import importlib.util
+    if any(importlib.util.find_spec(mod) is None for mod, _ in GENERATOR_PACKAGES):
+        print(format_check(check_environment(os.path.abspath(args.tileset_dir)), color=sys.stdout.isatty()))
+        sys.exit(1)
     if args.code:
         c = parse_code(args.code)
         args.tileset, args.players, args.seed = c["tileset"], [c["players"]], c["seed"]

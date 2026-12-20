@@ -14,9 +14,10 @@ In the window you can:
     as {players} or {seed} filled in for each map;
   * generate, follow the progress, cancel, and open the maps and previews.
 
-Needs Tkinter (on Debian/Ubuntu: sudo apt install python3-tk) and what bw_mapgen.py
-needs (numpy, scipy, Pillow). Drag and drop needs tkinterdnd2 (pip install tkinterdnd2);
-without it the window works the same, with Browse and Add files instead.
+Needs Tkinter and what bw_mapgen.py needs (numpy, scipy, Pillow); drag and drop needs
+tkinterdnd2, and without it the window works the same, with Browse and Add files instead.
+`python3 mapgen_gui.py --check` (or the Check setup button) says what is missing on this
+machine and how to install it.
 Your folder and settings are remembered in ~/.config/scbw-mapgen/gui.json.
 """
 import argparse
@@ -357,6 +358,7 @@ def run_app(tileset_dir, maps_dir):
     folder_entry.grid(row=0, column=0, sticky="ew")
     ttk.Button(row, text="Browse…", command=lambda: browse_folder()).grid(row=0, column=1, padx=(6, 0))
     ttk.Button(row, text="Link folder", command=lambda: link_folder()).grid(row=0, column=2, padx=(6, 0))
+    ttk.Button(row, text="Check setup", command=lambda: show_check()).grid(row=0, column=3, padx=(6, 0))
 
     drop = tk.Label(f1, height=3, relief="groove", bd=2, fg="#555", cursor="hand2",
                     text=("Drop tileset files or folders here\n(or click to pick files)" if has_dnd else
@@ -806,6 +808,31 @@ def run_app(tileset_dir, maps_dir):
                 shutil.copyfile(mapfile, dest)
                 set_msg(status, f"Saved {dest}", "ok")
 
+    def show_check():
+        result = G.check_environment(tileset_dir)
+        win = tk.Toplevel(root)
+        win.title("SCBW-MapGen · setup check")
+        win.transient(root)
+        txt = ScrolledText(win, width=100, height=26, wrap="word", font=("TkFixedFont", 9))
+        txt.pack(fill="both", expand=True, padx=10, pady=(10, 4))
+        for tag, colour in (("ok", "#1f8a4c"), ("fail", "#c0392b"), ("note", "#a06b00"), ("head", "#000")):
+            txt.tag_configure(tag, foreground=colour)
+        txt.tag_configure("head", font=("TkFixedFont", 9, "bold"))
+        for line in G.format_check(result).splitlines():
+            kind = ("ok" if line.startswith("  ✔") else "fail" if line.startswith("  ✘") else
+                    "note" if line.startswith("  •") else "head" if line and not line.startswith(" ") else "")
+            txt.insert("end", line + "\n", kind)
+        txt.configure(state="disabled")
+        bar_ = ttk.Frame(win)
+        bar_.pack(fill="x", padx=10, pady=(0, 10))
+        def copy():
+            root.clipboard_clear()
+            root.clipboard_append("\n".join(result["hints"]))
+        ttk.Button(bar_, text="Copy install commands", command=copy,
+                   state="normal" if result["hints"] else "disabled").pack(side="left")
+        ttk.Button(bar_, text="Close", command=win.destroy).pack(side="right")
+        S["check_window"] = win
+
     def on_close():
         job = S["job"]
         if job and job.running:
@@ -818,11 +845,13 @@ def run_app(tileset_dir, maps_dir):
     refresh_tilesets()
     update_mode()
     update_preview()
+    if not G.check_environment(tileset_dir)["generator_ready"]:
+        set_msg(status, "Some packages the generator needs are missing: press Check setup (section 1).", "bad")
     root.app = dict(state=S, folder=folder, seed=seed, code=code, mode=mode, name=name_var, desc=desc_text,
                     players=player_vars, out_dir=out_dir, link=link_folder, generate=generate, cancel=cancel,
                     update_mode=update_mode, drop=drop, has_dnd=has_dnd, status=status, link_msg=link_msg,
                     pv_name=pv_name, pv_desc=pv_desc, res_tree=res_tree, info_text=info_text,
-                    nb=nb, res_tab=res_tab, on_drop=on_drop)    # handles for scripted tests
+                    nb=nb, res_tab=res_tab, on_drop=on_drop, show_check=show_check)    # handles for scripted tests
     return root
 
 
@@ -832,14 +861,20 @@ def main(argv=None):
     p.add_argument("--maps-dir", default=os.path.join(HERE, "maps"), help="default output folder")
     p.add_argument("--install-desktop-entry", action="store_true",
                    help="add SCBW-MapGen to your desktop's applications menu, then exit")
+    p.add_argument("--check", action="store_true",
+                   help="check this machine's setup, print install commands for anything missing, and exit")
     args = p.parse_args(argv)
+    if args.check:
+        result = G.check_environment(os.path.abspath(args.tileset_dir))
+        print(G.format_check(result, color=sys.stdout.isatty()))
+        sys.exit(0 if result["app_ready"] else 1)
     if args.install_desktop_entry:
         print("wrote", install_desktop_entry())
         return
     import importlib.util
-    if importlib.util.find_spec("tkinter") is None:
-        sys.exit("Tkinter is missing. On Debian/Ubuntu: sudo apt install python3-tk  "
-                 "(Fedora: sudo dnf install python3-tkinter; Arch: sudo pacman -S tk)")
+    if importlib.util.find_spec("tkinter") is None:            # no window possible: say what to install
+        print(G.format_check(G.check_environment(os.path.abspath(args.tileset_dir)), color=sys.stdout.isatty()))
+        sys.exit(1)
     root = run_app(os.path.abspath(args.tileset_dir), os.path.abspath(args.maps_dir))
     root.mainloop()
 

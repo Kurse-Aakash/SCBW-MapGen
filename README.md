@@ -54,8 +54,13 @@ The generator is one file, [`bw_mapgen.py`](bw_mapgen.py), usable from the comma
 
 ## Desktop app (Linux)
 
-`bash check-deps.sh` checks everything the generator and the app need, and prints the
-install command for anything missing. Set `PYTHON=python3.12` to check a different Python.
+`python3 bw_mapgen.py --check` checks everything the generator and the app need: the
+Python version, numpy, scipy, Pillow, Tkinter, drag and drop, `xdg-open`, a display, and
+which tilesets are ready. For anything missing it prints the install command for your
+system, matched to your Python (for example `python3.12-tkinter` when `python3` is 3.12
+on Enterprise Linux). You can also run `bash check-deps.sh`, `python3 mapgen_gui.py
+--check`, or press *Check setup* in the app. If something the program needs is missing
+when you run it, it prints the same report instead of crashing.
 
 ```
 sudo apt install python3-tk                  # Tkinter (Fedora: python3-tkinter, Arch: tk)
@@ -124,6 +129,7 @@ Maps go into `maps/` (change it with `--out`). Each run writes:
 | `--name` | `Random {tileset} ({players}p)` | map name shown in the game lobby |
 | `--description` | `{players}-player random map, {bases} bases each.` | map description |
 | `--no-code-in-description` | | don't add the map code and generator version to the description |
+| `--check` | | check this machine's setup, print install commands for anything missing, and exit |
 | `--out` | `maps` | output folder |
 
 Names and descriptions can use `{tileset}`, `{players}`, `{seed}`, `{code}`, `{bases}`,
