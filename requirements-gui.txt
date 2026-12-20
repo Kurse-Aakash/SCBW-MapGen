@@ -1,0 +1,3 @@
+-r requirements.txt
+# drag and drop in the desktop app (optional; the app works without it)
+tkinterdnd2>=0.4

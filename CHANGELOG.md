@@ -3,6 +3,18 @@
 Maps are tied to `GENERATOR_VERSION`: a map code rebuilds the same map only with the
 version that made it. The version goes up whenever the generated maps change.
 
+## Unreleased
+* Desktop app for Linux (`mapgen_gui.py`, Tkinter). It links tileset files from a folder
+  or by drag and drop, sets every option, and has name and description templates with a
+  preview, live progress, Cancel, and a results list with previews.
+  `--install-desktop-entry` adds it to the applications menu.
+* `--name`, `--description` and `--no-code-in-description` set the text shown in the game
+  lobby, with placeholders such as `{players}` and `{seed}`. The defaults are unchanged,
+  so maps come out byte for byte as before.
+* `maps.json` also lists each map's name, description and file names.
+* `check-deps.sh` checks the Python version, packages, Tkinter, drag and drop and tileset
+  files, and prints install commands for anything missing.
+
 ## 2.2
 * 8-player maps get a "crossroads" centre: a ring of eight curved cliff ridges with lanes
   between them, an outer ring of mesas (some with ramps) that split each lane, and an

@@ -26,4 +26,8 @@ lower case (`Jungle.cv5` → `jungle.cv5`, and so on).
 `.vx4ex` is the Remastered format. Older StarCraft installs have `.vx4` instead, which
 this tool doesn't read.
 
+The desktop app (`mapgen_gui.py`) can do this for you: point it at the folder you
+extracted or downloaded the files to, or drop them onto its window, and it copies them
+here under the right names.
+
 Files in this folder other than this README are ignored by git.

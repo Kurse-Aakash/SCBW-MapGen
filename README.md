@@ -8,7 +8,8 @@ drawn in the tileset's real tile art.
 It's in the spirit of Age of Empires' random map scripts. Each map follows a set of design
 rules, its details are rolled from the seed, and maps that break a rule are thrown away.
 
-Everything is in one file, [`bw_mapgen.py`](bw_mapgen.py).
+The generator is one file, [`bw_mapgen.py`](bw_mapgen.py), usable from the command line.
+[`mapgen_gui.py`](mapgen_gui.py) is a desktop app for it on Linux.
 
 ## What a map looks like
 
@@ -51,7 +52,40 @@ Everything is in one file, [`bw_mapgen.py`](bw_mapgen.py).
   so they aren't included here. See [`tileset/README.md`](tileset/README.md) for which
   files are needed and how to get them; StarCraft: Remastered is free to download.
 
-## Usage
+## Desktop app (Linux)
+
+`bash check-deps.sh` checks everything the generator and the app need, and prints the
+install command for anything missing. Set `PYTHON=python3.12` to check a different Python.
+
+```
+sudo apt install python3-tk                  # Tkinter (Fedora: python3-tkinter, Arch: tk)
+pip install -r requirements-gui.txt          # numpy, scipy, Pillow, and tkinterdnd2 for drag and drop
+python3 mapgen_gui.py
+python3 mapgen_gui.py --install-desktop-entry   # optional: add SCBW-MapGen to your applications menu
+```
+
+The window has four sections:
+
+1. **Tileset files.** Type or browse to the folder you downloaded or extracted the files
+   to, and press *Link folder*. The folder is searched, subfolders too, and the files are
+   copied into `tileset/` under lower-case names (`Jungle.cv5` becomes `jungle.cv5`). You
+   can also drop files or whole folders onto the window, or click the drop area to pick
+   files. A table shows which tilesets are ready.
+2. **Map settings.** Tileset, players, bases per player, natural walls, seeds (search, a
+   random start, an exact seed, or a map code), parallel jobs and the output folder.
+3. **Name and description.** These are what the game lobby shows. Placeholders such as
+   `{players}`, `{seed}` and `{code}` are filled in for each map, and a preview shows the
+   result. You can choose whether the map code is added to the description.
+4. **Generate.** Live progress and a log, and Cancel. When the run finishes you get a list
+   of the maps with a preview, and buttons to show the map file, open the preview, copy
+   the map code or save the map somewhere else.
+
+Without `tkinterdnd2` the app still works, with *Browse* and the file picker instead of
+drag and drop. Each run goes into its own folder inside the output folder, named with the
+date and time. Your last folder and settings are remembered in
+`~/.config/scbw-mapgen/gui.json`.
+
+## Usage (command line)
 
 ```
 python3 bw_mapgen.py                                    # Jungle, 2-8 players: the fairest map of each
@@ -69,7 +103,8 @@ Maps go into `maps/` (change it with `--out`). Each run writes:
 * `(N) Random Jungle SEED.png`: a preview, with minerals in blue, geysers in green,
   numbered start locations, and the planned natural walls (Barracks in orange, Supply
   Depots in yellow).
-* `maps.json`: the code, layout choices and measurements of every map kept.
+* `maps.json`: the code, name, description, file names, layout choices and measurements
+  of every map kept.
 * `overview.png`: all the previews side by side.
 
 | Option | Default | |
@@ -86,7 +121,15 @@ Maps go into `maps/` (change it with `--out`). Each run writes:
 | `--expansions` | 0 | 1 = a 4th base per player, 2 = a 4th and 5th (5-player maps then grow to 256×256) |
 | `--natural-wall` | `random` | force every natural's wall: `cliff`, `lake` or `moat` |
 | `--jobs` | all cores | seeds built at once; the maps kept are the same for any value |
+| `--name` | `Random {tileset} ({players}p)` | map name shown in the game lobby |
+| `--description` | `{players}-player random map, {bases} bases each.` | map description |
+| `--no-code-in-description` | | don't add the map code and generator version to the description |
 | `--out` | `maps` | output folder |
+
+Names and descriptions can use `{tileset}`, `{players}`, `{seed}`, `{code}`, `{bases}`,
+`{version}`, `{rush}` and `{spread}`. For example,
+`--name "Kurse {tileset} {players}p #{seed}"` gives `Kurse Jungle 6p #20`. StarCraft shows
+only Latin-1 characters; anything else appears as `?`.
 
 ### Seeds and map codes
 
@@ -158,7 +201,8 @@ Installation isn't supported.
 python3 -m unittest discover -s tests -v
 ```
 
-The layout, seed and file-format tests run anywhere. The full-map test also needs the
+The layout, seed, file-format and desktop-app logic tests run anywhere; they need no
+display or Tkinter. The full-map test also needs the
 Jungle files in `tileset/` and is skipped without them. Some tests pin the exact output of
 the current `GENERATOR_VERSION`, so an accidental change to the generated maps shows up as
 a failure.
