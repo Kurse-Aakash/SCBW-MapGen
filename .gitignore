@@ -1,0 +1,14 @@
+# StarCraft's own tileset data: Blizzard's files, never commit them
+tileset/*
+!tileset/README.md
+
+# generated maps and previews
+maps/
+out/
+*.scm
+*.scx
+
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

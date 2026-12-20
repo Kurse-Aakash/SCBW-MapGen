@@ -1,0 +1,34 @@
+# Changelog
+
+Maps are tied to `GENERATOR_VERSION`: a map code rebuilds the same map only with the
+version that made it. The version goes up whenever the generated maps change.
+
+## 2.2
+* 8-player maps get a "crossroads" centre: a ring of eight curved cliff ridges with lanes
+  between them, an outer ring of mesas (some with ramps) that split each lane, and an
+  open or lake hub.
+* Map codes for text seeds that look like options use `~` (`ice-2p-x7~lake`). Codes
+  already printed on 2.x maps keep working.
+* Files are closed after reading.
+
+## 2.1
+* Two bases in every empty map corner instead of one, one along each edge, with the line
+  between them broken by terrain like any other pair.
+* A line breaker on a line to a corner base is a single piece, not one copy per player.
+
+## 2.0
+* Seeding: every stage draws from its own random stream, hashed from the seed, the player
+  count and the stage name. Text seeds, map codes (`--code`), `--seed`,
+  `--seed-start random`; the code and version are written into each map's description and
+  `maps.json`.
+* Parallel search (`--jobs`). The maps kept are the same for any number of processes.
+* Speed: about 2.5-4× faster per seed. Walk-grid work moved to numpy and scipy, and
+  repeated work is cached.
+
+## Before 2.0
+* Natural walls: cliff, lake on one flank, or moat (`--natural-wall`), with shore leaks
+  plugged on the finished tiles.
+* `--expansions`: a 4th and 5th base for every player on 5-8 player maps.
+* 2 and 4 players start in the corners, 8 players two to a side.
+* The separate modules (bw_tiles, bw_tilesets, bw_terrain, bw_anyset, bw_rmg, bw_scx and
+  make_random_maps) merged into the single `bw_mapgen.py`.

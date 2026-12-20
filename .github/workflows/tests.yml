@@ -1,0 +1,21 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -r requirements.txt
+      # The full-map test needs StarCraft's tileset files, which aren't in the repository,
+      # so it is skipped here; the layout, seed and file-format tests run.
+      - run: python -W error::ResourceWarning -m unittest discover -s tests -v
