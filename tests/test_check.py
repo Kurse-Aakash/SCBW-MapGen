@@ -35,6 +35,26 @@ class InstallHints(unittest.TestCase):
         self.assertEqual(G.install_hints("apt", "python3", [], False), [])
 
 
+class BundledX11(unittest.TestCase):
+    class FakeRoot:
+        def __init__(self, system):
+            self.tk = self
+            self.system = system
+
+        def call(self, *args):
+            return self.system
+
+    def test_only_x11_can_clash(self):
+        self.assertFalse(G.tk_bundles_x11(self.FakeRoot("win32")))
+        self.assertFalse(G.tk_bundles_x11(self.FakeRoot("aqua")))
+
+    @unittest.skipUnless(os.path.exists("/proc/self/maps"), "Linux only")
+    def test_x11_without_a_system_libx11(self):
+        with open("/proc/self/maps") as f:
+            loaded = any("/libX11.so" in line for line in f)
+        self.assertEqual(G.tk_bundles_x11(self.FakeRoot("x11")), not loaded)
+
+
 class Check(unittest.TestCase):
     def test_report(self):
         with tempfile.TemporaryDirectory() as d:

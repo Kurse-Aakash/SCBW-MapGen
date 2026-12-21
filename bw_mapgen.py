@@ -3945,7 +3945,21 @@ def install_hints(manager, owner, missing_pip, need_tk, python="python3"):
     return out
 
 
-def check_environment(tileset_dir=FOLDER):
+def tk_bundles_x11(root):
+    """True if this Tk draws on X11 with its own built-in copy of Xlib (uv's and other
+    python-build-standalone Pythons do this): then no system libX11 is loaded in the process.
+    tkinterdnd2's library links the system libX11, and two copies of Xlib on one display
+    abort with "[xcb] Unknown sequence number", so drag and drop must stay off."""
+    try:
+        if root.tk.call("tk", "windowingsystem") != "x11":
+            return False
+        with open("/proc/self/maps") as f:
+            return not any("/libX11.so" in line for line in f)
+    except Exception:
+        return False
+
+
+def check_environment(tileset_dir=FOLDER, tk_root=None):
     """What this machine has for the generator and the desktop app. Returns a dict with
     rows [(kind, text)] where kind is 'head', 'ok', 'fail' or 'note'; hints (install
     commands); generator_ready; app_ready. Needs only the standard library."""
@@ -3991,7 +4005,27 @@ def check_environment(tileset_dir=FOLDER):
             ver = md.version("tkinterdnd2")
         except md.PackageNotFoundError:
             ver = ""
-        rows.append(("ok", f"tkinterdnd2 {ver} (drag and drop)".replace("  ", " ")))
+        bundled = False
+        if tk_ok and sys.platform.startswith("linux") and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+            root, made = tk_root, False
+            try:
+                if root is None:
+                    import tkinter
+                    root, made = tkinter.Tk(), True
+                    root.withdraw()
+                bundled = tk_bundles_x11(root)
+            except Exception:
+                pass
+            finally:
+                if made:
+                    root.destroy()
+        if bundled:
+            rows.append(("note", f"tkinterdnd2 {ver} installed, but this Python's Tk has X11 built in (as uv's "
+                                 "Python builds do), and drag and drop would crash it, so the app keeps it off. "
+                                 "Browse and the file picker work; for drag and drop use a system Python with its "
+                                 "Tkinter package.".replace("  ", " ")))
+        else:
+            rows.append(("ok", f"tkinterdnd2 {ver} (drag and drop)".replace("  ", " ")))
     else:
         rows.append(("note", "tkinterdnd2 missing: drag and drop is off (Browse and the file picker still work)"))
         missing_pip.append("tkinterdnd2")

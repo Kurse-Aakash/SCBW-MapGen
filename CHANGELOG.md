@@ -12,6 +12,9 @@ version that made it. The version goes up whenever the generated maps change.
   lobby, with placeholders such as `{players}` and `{seed}`. The defaults are unchanged,
   so maps come out byte for byte as before.
 * `maps.json` also lists each map's name, description and file names.
+* The desktop app no longer crashes with `[xcb] Unknown sequence number` on Pythons whose Tk
+  has X11 built in (uv's Python builds). Drag and drop stays off there, and the app and
+  `--check` say why. `SCBW_MAPGEN_DND=0` or `=1` overrides this.
 * Setup check built into the program: `bw_mapgen.py --check`, `mapgen_gui.py --check`, the
   *Check setup* button in the app, and `check-deps.sh` (now a thin wrapper). It reports the
   Python version, packages, Tkinter, drag and drop and tileset files, and prints install

@@ -86,7 +86,11 @@ The window has four sections:
    the map code or save the map somewhere else.
 
 Without `tkinterdnd2` the app still works, with *Browse* and the file picker instead of
-drag and drop. Each run goes into its own folder inside the output folder, named with the
+drag and drop. Drag and drop also stays off on Pythons whose Tk has X11 built in, such as
+uv's Python builds: `tkinterdnd2` loads the system's X11 library, and two copies in one
+process crash with `[xcb] Unknown sequence number`. The app and `--check` say when this
+applies. For drag and drop there, use a system Python with its Tkinter package. Setting
+`SCBW_MAPGEN_DND=0` turns drag and drop off anywhere; `=1` forces it on. Each run goes into its own folder inside the output folder, named with the
 date and time. Your last folder and settings are remembered in
 `~/.config/scbw-mapgen/gui.json`.
 

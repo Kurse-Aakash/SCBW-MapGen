@@ -16,6 +16,8 @@ In the window you can:
 
 Needs Tkinter and what bw_mapgen.py needs (numpy, scipy, Pillow); drag and drop needs
 tkinterdnd2, and without it the window works the same, with Browse and Add files instead.
+Drag and drop stays off on Pythons whose Tk has X11 built in (uv's builds): loading it
+there crashes X11. SCBW_MAPGEN_DND=0 turns it off anywhere, =1 forces it on.
 `python3 mapgen_gui.py --check` (or the Check setup button) says what is missing on this
 machine and how to install it.
 Your folder and settings are remembered in ~/.config/scbw-mapgen/gui.json.
@@ -292,13 +294,24 @@ def run_app(tileset_dir, maps_dir):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
     from tkinter.scrolledtext import ScrolledText
+    root = tk.Tk()
+    has_dnd, dnd_off = False, "drag and drop needs: pip install tkinterdnd2"
+    want = os.environ.get("SCBW_MAPGEN_DND", "auto").lower()     # auto, 0 (off) or 1 (force on)
     try:
         from tkinterdnd2 import DND_FILES, TkinterDnD
-        root = TkinterDnD.Tk()
-        has_dnd = True
-    except Exception:                                   # not installed, or tkdnd won't load
-        root = tk.Tk()
-        has_dnd = False
+    except Exception:
+        pass
+    else:
+        if want in ("0", "off", "no"):
+            dnd_off = "drag and drop is off (SCBW_MAPGEN_DND=0)"
+        elif want not in ("1", "on", "yes") and G.tk_bundles_x11(root):
+            dnd_off = "drag and drop is off: this Python's Tk has X11 built in, which it would crash"
+        else:
+            try:
+                TkinterDnD.require(root)
+                has_dnd = True
+            except Exception as e:                      # tkdnd won't load here
+                dnd_off = f"drag and drop is off: {e}"
     try:
         from PIL import Image, ImageTk
     except ImportError:                                 # previews only; generation still works
@@ -362,7 +375,7 @@ def run_app(tileset_dir, maps_dir):
 
     drop = tk.Label(f1, height=3, relief="groove", bd=2, fg="#555", cursor="hand2",
                     text=("Drop tileset files or folders here\n(or click to pick files)" if has_dnd else
-                          "Click to pick tileset files\n(drag and drop needs: pip install tkinterdnd2)"))
+                          f"Click to pick tileset files\n({dnd_off})"))
     drop.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     link_msg = ttk.Label(f1, text="", wraplength=560, justify="left")
     link_msg.grid(row=4, column=0, columnspan=4, sticky="w")
@@ -615,7 +628,7 @@ def run_app(tileset_dir, maps_dir):
         report(*add_paths(paths, tileset_dir))
         return event.action
     if has_dnd:
-        for w in (drop, root):
+        for w in (drop, left, right):                   # the drop area, and anywhere else in the window
             w.drop_target_register(DND_FILES)
             w.dnd_bind("<<Drop>>", on_drop)
         drop.dnd_bind("<<DropEnter>>", lambda e: (drop.configure(bg="#dbeeff"), e.action)[1])
@@ -809,7 +822,7 @@ def run_app(tileset_dir, maps_dir):
                 set_msg(status, f"Saved {dest}", "ok")
 
     def show_check():
-        result = G.check_environment(tileset_dir)
+        result = G.check_environment(tileset_dir, tk_root=root)
         win = tk.Toplevel(root)
         win.title("SCBW-MapGen · setup check")
         win.transient(root)
@@ -845,7 +858,7 @@ def run_app(tileset_dir, maps_dir):
     refresh_tilesets()
     update_mode()
     update_preview()
-    if not G.check_environment(tileset_dir)["generator_ready"]:
+    if not G.check_environment(tileset_dir, tk_root=root)["generator_ready"]:
         set_msg(status, "Some packages the generator needs are missing: press Check setup (section 1).", "bad")
     root.app = dict(state=S, folder=folder, seed=seed, code=code, mode=mode, name=name_var, desc=desc_text,
                     players=player_vars, out_dir=out_dir, link=link_folder, generate=generate, cancel=cancel,
