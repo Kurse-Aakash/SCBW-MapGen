@@ -18,6 +18,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -102,6 +103,29 @@ class Layout(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
+    def test_a_better_map_takes_the_name_of_the_one_it_replaces(self):
+        """search keeps the best maps; a better one found later must not end up as "Name 2"."""
+        def fake_results(tasks, jobs, init_args):
+            for (n, sd, _), spread in zip(tasks, (9.0, 5.0)):
+                yield dict(seed=sd, ok=True, spread=spread, rush=100, t=0, map=(mock.Mock(width=128, walls=[]), None, {}, {}))
+
+        def fake_save(P, art, out, n, seed, m, r, style, stats, code):
+            base, suffix = G.map_file_base(out, n, "Kurse's Jungle")
+            for ext in ("scm", "png"):
+                open(f"{base}.{ext}", "w").close()
+            return [f"{base}.scm", f"{base}.png"], "Kurse's Jungle" + suffix, ""
+
+        class P:
+            name, folder = "jungle", ""
+        with tempfile.TemporaryDirectory() as out, \
+                mock.patch.object(G, "_results_in_order", fake_results), \
+                mock.patch.object(G, "save_map", fake_save), \
+                mock.patch.object(G, "map_code", lambda *a: "c"):
+            good = G.search(P, None, out, 2, [1, 2], keep=1, target=0, log=lambda *a: None)
+            self.assertEqual([g[1] for g in good], [2])
+            self.assertEqual(good[0][2]["name"], "Kurse's Jungle")
+            self.assertEqual(sorted(os.listdir(out)), ["(2)Kurse's Jungle.png", "(2)Kurse's Jungle.scm"])
+
     def test_typed_text_is_kept(self):
         self.assertEqual(G.fill_template("{players}p {nope} }{ {{x}}", players=4), "4p {nope} }{ {x}")
         self.assertEqual(G.fill_template("-=Kurse=-"), "-=Kurse=-")

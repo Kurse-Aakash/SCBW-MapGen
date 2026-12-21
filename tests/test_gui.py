@@ -112,9 +112,16 @@ class Display(unittest.TestCase):
         self.assertTrue(d.startswith("Rush 171.") and "jungle-6p-20-x2" in d)
         self.assertEqual(U.preview_texts("x", "y {code}", True)[1], "y jungle-6p-20-x2")
         self.assertEqual(U.preview_texts("{oops} }{", "", False)[0], "{oops} }{")      # typed text stays
-        n, d, f = U.preview_texts("", "Welcome to {name}", False)                     # blank: a place name
-        self.assertEqual(n, U.G.place_name(6, 20))
-        self.assertEqual((d, f), (f"Welcome to {n}", f"({6}){n}.scm"))
+        self.assertEqual(U.preview_texts("", "Hi", False)[0::2], ("", ""))          # no name yet
+        n, d, f = U.preview_texts("Kurse's Jungle", "Welcome to {name}!", False)
+        self.assertEqual((d, f), ("Welcome to Kurse's Jungle!", "(6)Kurse's Jungle.scm"))
+
+    def test_run_folder_name(self):
+        import datetime
+        when = datetime.datetime(2026, 12, 20, 18, 43, 5)
+        self.assertEqual(U.run_folder_name("Kurse's Jungle", when), "Kurse's Jungle 2026-12-20 184305")
+        self.assertEqual(U.run_folder_name("{players}p Arena v1/2", when), "p Arena v12 2026-12-20 184305")
+        self.assertEqual(U.run_folder_name("{players}", when), "Maps 2026-12-20 184305")
 
     def test_progress_summary(self):
         log = ["7 players (256x256, Jungle, 3 bases each), seeds 1-300:",

@@ -172,13 +172,21 @@ OLD_DEFAULT_NAME = "Random {tileset} ({players}p)"        # saved by earlier ver
 
 
 def preview_texts(name, desc, with_code):
-    """What the sample map (6 players, seed 20) would be called. -> (name, description, file name)."""
-    n = G.fill_template(name, **SAMPLE).strip() or G.place_name(SAMPLE["players"], SAMPLE["seed"])
+    """What the sample map (6 players, seed 20) would be called. -> (name, description, file
+    name); the name and file name are blank until a name is typed."""
+    n = G.fill_template(name, **SAMPLE).strip()
     d = G.fill_template(desc, name=n, **SAMPLE).strip()
     if with_code and SAMPLE["code"] not in d:
+        if d and d[-1] not in ".!?":
+            d += "."
         d = (d + " " if d else "") + f"Code {SAMPLE['code']} (bw_mapgen {G.GENERATOR_VERSION})."
-    f = G.map_file_stem(SAMPLE["players"], n) + ".scm"
-    return n, d, f
+    return n, d, (G.map_file_stem(SAMPLE["players"], n) + ".scm") if n else ""
+
+
+def run_folder_name(name, when):
+    """A run's folder: the map name (placeholders left out), then the date and time."""
+    blank = {f: "" for f in G.TEMPLATE_FIELDS}
+    return f"{G.file_safe(G.fill_template(name, **blank), fallback='Maps')} {when:%Y-%m-%d %H%M%S}"
 
 
 class Job:
@@ -476,21 +484,22 @@ def run_app(tileset_dir, maps_dir):
 
     # ------------------------------------------------------------ 3 name & description
     f3 = section(right, 0, "3 · Name & description",
-                 "Shown in the game's lobby, as you type them. Files are named the StarCraft way: "
-                 "(players)Name.scm.")
-    ttk.Label(f3, text="Map name (leave blank for a place name, like Ashvale, picked for each map)").grid(
-        row=1, column=0, sticky="w")
+                 "Used as you type them: the name goes in the game's lobby, the map and preview "
+                 "files, (players)Name.scm, the run's folder and the results list; the description "
+                 "goes in the lobby.")
+    ttk.Label(f3, text="Map name (required)").grid(row=1, column=0, sticky="w")
     saved_name = s0.get("name", G.NAME_TEMPLATE)
     name_var = tk.StringVar(value="" if saved_name == OLD_DEFAULT_NAME else saved_name)
     name_entry = ttk.Entry(f3, textvariable=name_var)
     name_entry.grid(row=2, column=0, sticky="ew")
-    ttk.Label(f3, text="Description").grid(row=3, column=0, sticky="w", pady=(6, 0))
+    ttk.Label(f3, text="Description (optional)").grid(row=3, column=0, sticky="w", pady=(6, 0))
     desc_text = tk.Text(f3, height=3, wrap="word", undo=True, font="TkDefaultFont", relief="solid", bd=1)
-    desc_text.insert("1.0", s0.get("description", G.DESCRIPTION_TEMPLATE))
+    desc_text.insert("1.0", s0.get("description", ""))
     desc_text.grid(row=4, column=0, sticky="ew")
     ttk.Label(f3, style="Sub.TLabel", wraplength=560, justify="left",
-              text="Optional: {players}, {seed}, {tileset}, {bases} or {rush} are filled in for each map, "
-                   "and {name} puts the map's name in the description. Anything else is used as typed."
+              text="Optional extras: {players}, {seed}, {tileset}, {bases} or {rush} are filled in for "
+                   "each map, and {name} puts the map's name in the description. Everything else is "
+                   "used exactly as typed."
               ).grid(row=5, column=0, sticky="w", pady=(4, 0))
     with_code = tk.BooleanVar(value=s0.get("codeInDescription", True))
     ttk.Checkbutton(f3, text="Add the map code to the description (so the map can be rebuilt exactly)",
@@ -658,9 +667,9 @@ def run_app(tileset_dir, maps_dir):
     def update_preview(*_):
         name, desc = name_var.get(), desc_text.get("1.0", "end-1c")
         n, d, f = preview_texts(name, desc, with_code.get())
-        pv_name.configure(text=n)
+        pv_name.configure(text=n or "(type a map name)")
         pv_desc.configure(text=d or "(no description)")
-        pv_file.configure(text="File: " + f + ("   (a different place name for each map)" if not name.strip() else ""))
+        pv_file.configure(text=("File: " + f) if f else "")
         warn = []
         if any(ord(c) > 255 for c in name + desc):
             warn.append("StarCraft can't show some of these characters; they'll appear as '?'.")
@@ -690,10 +699,13 @@ def run_app(tileset_dir, maps_dir):
 
     def generate():
         s = settings()
+        if not s["name"].strip():
+            name_entry.focus_set()
+            return set_msg(status, "Type a name for the map first (section 3).", "bad")
         if s["seedMode"] != "code" and not S["ts"][s["tileset"]]["complete"]:
             return set_msg(status, "That tileset's files are missing (section 1).", "bad")
         base = os.path.abspath(os.path.expanduser(out_dir.get().strip() or maps_dir))
-        run_dir = os.path.join(base, datetime.datetime.now().strftime("%Y-%m-%d %H%M%S"))
+        run_dir = os.path.join(base, run_folder_name(s["name"], datetime.datetime.now()))
         try:
             args = build_args(s, run_dir, tileset_dir)
             os.makedirs(run_dir, exist_ok=True)

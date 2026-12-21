@@ -78,10 +78,12 @@ The window has four sections:
    files. A table shows which tilesets are ready.
 2. **Map settings.** Tileset, players, bases per player, natural walls, seeds (search, a
    random start, an exact seed, or a map code), parallel jobs and the output folder.
-3. **Name and description.** These are what the game lobby shows, used exactly as you
-   type them. Leave the name blank and each map gets a place name, like `Ashvale`. A
-   preview shows the name, the description and the file name. You can choose whether the
-   map code is added to the description.
+3. **Name and description.** Type the map's name (required) and, if you like, a
+   description. Both are used exactly as you type them. The name goes everywhere the map
+   is named: the game lobby, the map and preview files (`(4)Kurse's Jungle.scm`), the
+   run's folder (`maps/Kurse's Jungle 2026-12-20 184305/`), the results list, `maps.json`
+   and the overview captions. A preview shows the lobby name, the description and the file
+   name. You can choose whether the map code is added to the end of the description.
 4. **Generate.** Live progress and a log, and Cancel. When the run finishes you get a list
    of the maps with a preview, and buttons to show the map file, open the preview, copy
    the map code or save the map somewhere else.
@@ -142,7 +144,8 @@ Names and descriptions are used exactly as typed, for example `--name "Kurse's J
 Leave the name out and each map gets a place name picked from its seed (`Ashvale`,
 `Briarwood`, ...); the same map code always gets the same name. Files are named the usual
 StarCraft way, `(players)Name.scm`, leaving out only characters Windows can't use in file
-names. If one run makes two maps with the same name, the second gets a ` 2` added.
+names. If one run makes two maps with the same name, the second gets a ` 2` added, in its lobby
+name and description as well as its file name.
 Optionally, `{players}`, `{seed}`, `{tileset}`, `{bases}`, `{rush}`, `{spread}`, `{code}` and
 `{version}` are filled in for each map, and `{name}` puts the map's name in a description;
 anything else in braces stays as written. StarCraft shows only Latin-1 characters;

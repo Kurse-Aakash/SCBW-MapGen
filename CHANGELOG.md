@@ -18,6 +18,14 @@ version that made it. The version goes up whenever the generated maps change.
   picked from the seed, as `make_random_maps.py` did. Files are named the StarCraft way,
   `(4)Ashvale.scm`, with ` 2`, ` 3` added when names repeat. A name saved by earlier
   versions of the app (`Random {tileset} ({players}p)`) is read as blank.
+* The name you give is used everywhere a map is named: the lobby, the `.scm` and `.png` files,
+  the app's run folder (`Name date time`), the results list, `maps.json`, the progress log
+  and the overview captions. In the app the name is required and the description starts
+  empty; on the command line a missing `--name` still gives a place name.
+* Fixed: when a better map replaced one already kept, it was saved as `Name 2` even though
+  the first one was then deleted. A ` 2` added to a repeated name now also appears in its
+  lobby name and description, and the map code is set off from the description with a
+  full stop.
 * The desktop app no longer crashes with `[xcb] Unknown sequence number` on Pythons whose Tk
   has X11 built in (uv's Python builds). Drag and drop stays off there, and the app and
   `--check` say why. `SCBW_MAPGEN_DND=0` or `=1` overrides this.

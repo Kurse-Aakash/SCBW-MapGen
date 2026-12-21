@@ -3762,23 +3762,29 @@ def fill_template(template, **fields):
     return re.sub(r"\{\{|\}\}|\{(\w+)\}", sub, template)
 
 
-def map_texts(P, n, seed, style, stats, code):
-    """(name, description) written into a map, from NAME_TEMPLATE and DESCRIPTION_TEMPLATE."""
+def map_texts(P, n, seed, style, stats, code, suffix=""):
+    """(name, description) written into a map, from NAME_TEMPLATE and DESCRIPTION_TEMPLATE.
+    suffix (" 2" when a run repeats a name) is added to the name everywhere it appears."""
     fields = dict(tileset=NICE[P.name], players=n, seed=seed, code=code,
                   bases=style.get("bases per player", 3), version=GENERATOR_VERSION,
                   rush=stats.get("rush", ""), spread=stats.get("rush spread", ""))
-    name = fill_template(NAME_TEMPLATE, **fields).strip() or place_name(n, seed)
+    name = (fill_template(NAME_TEMPLATE, **fields).strip() or place_name(n, seed)) + suffix
     desc = fill_template(DESCRIPTION_TEMPLATE, name=name, **fields).strip()
     if CODE_IN_DESCRIPTION and code not in desc:
+        if desc and desc[-1] not in ".!?":
+            desc += "."
         desc = (desc + " " if desc else "") + f"Code {code} (bw_mapgen {GENERATOR_VERSION})."
     return name, desc
 
 
+def file_safe(text, fallback="Map"):
+    """text without the characters Windows doesn't allow in file or folder names."""
+    return " ".join("".join(c for c in text if c not in _BAD_FILE_CHARS).split()).rstrip(".") or fallback
+
+
 def map_file_stem(n, name):
-    """StarCraft's usual file naming, "(4)Lost Temple": the player count, then the map's
-    name, minus characters Windows doesn't allow in file names."""
-    clean = "".join(c for c in name if c not in _BAD_FILE_CHARS).strip().rstrip(".") or "Map"
-    return f"({n}){clean}"
+    """StarCraft's usual file naming, "(4)Lost Temple": the player count, then the map's name."""
+    return f"({n}){file_safe(name)}"
 
 
 def map_file_base(out, n, name):
@@ -3793,17 +3799,17 @@ def map_file_base(out, n, name):
 
 
 def save_map(P, art, out, n, seed, m, r, style, stats, code):
-    name, desc = map_texts(P, n, seed, style, stats, code)
-    base, suffix = map_file_base(out, n, name)
+    base, suffix = map_file_base(out, n, map_texts(P, n, seed, style, stats, code)[0])
+    name, desc = map_texts(P, n, seed, style, stats, code, suffix)
     ext = "scm" if P.era <= 4 else "scx"
     with contextlib.redirect_stdout(io.StringIO()):
-        kw = dict(name=name + suffix, terrain=r, description=desc)
+        kw = dict(name=name, terrain=r, description=desc)
         if ext == "scm":
             write_scm(m, f"{base}.scm", **kw)
         else:
             write_scx(m, f"{base}.scx", tileset="twilight", **kw)
     render_preview(art, m, r, f"{base}.png")
-    return [f"{base}.{ext}", f"{base}.png"], name + suffix, desc
+    return [f"{base}.{ext}", f"{base}.png"], name, desc
 
 
 # ---- seed search, optionally over several processes
@@ -3884,14 +3890,13 @@ def search(P, art, out, n, seeds, keep, target, log=print, expansions=0, jobs=1,
             code = map_code(P.name, n, seed, expansions, wall)
             info = dict(code=code, version=GENERATOR_VERSION, players=n, seed=seed, size=m.width,
                         spread=spread, **style, **stats, walls=[list(w) for w in getattr(m, "walls", [])])
+            if len(good) >= keep:               # make room first, so the new map can take the
+                for f in good.pop()[3]:         # name (and file name) of the one it replaces
+                    if os.path.exists(f):
+                        os.remove(f)
             files, info["name"], info["description"] = save_map(P, art, out, n, seed, m, r, style, stats, code)
             good.append((spread, seed, info, files))
             good.sort(key=lambda g: g[0])
-            for *_, files in good[keep:]:
-                for f in files:
-                    if os.path.exists(f):
-                        os.remove(f)
-            del good[keep:]
         if len(good) >= keep and all(g[0] <= target for g in good):
             gen.close()
             break
@@ -4202,8 +4207,9 @@ def main(argv=None):
         if not good:
             print("  no map passed the checks")
         for spread, seed, info, files in good:
-            print(f"  kept {info['code']}: rush {info['rush']} tiles, spread {spread}%, natural {info['natural']}, "
-                  f"centre {info['centre']}, {info['natural wall']} naturals  -> {os.path.basename(files[0])}")
+            print(f"  kept \"{info['name']}\" ({info['code']}): rush {info['rush']} tiles, spread {spread}%, "
+                  f"natural {info['natural']}, centre {info['centre']}, {info['natural wall']} naturals"
+                  f"  -> {os.path.basename(files[0])}")
             kept.append((info, files))
         print(f"  ({time.time() - t0:.0f}s)")
     if kept:
@@ -4211,7 +4217,8 @@ def main(argv=None):
             json.dump([dict(info, files=[os.path.basename(p) for p in files]) for info, files in kept],
                       f, indent=1, default=str)
         overview([f[1] for _, f in kept],
-                 [f"{i['code']}  {i['natural wall']}  {i['spread']}%" for i, _ in kept],
+                 [(i["name"] if len(i["name"]) <= 28 else i["name"][:27] + "…") +
+                  f"  ·  {i['code']}  ·  {i['spread']}%" for i, _ in kept],
                  os.path.join(args.out, "overview.png"))
         print(f"wrote {len(kept)} maps, maps.json and overview.png to {args.out}/")
 
