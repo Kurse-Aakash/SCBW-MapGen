@@ -3721,22 +3721,45 @@ def parse_code(code):
     return out
 
 
-NAME_TEMPLATE = "Random {tileset} ({players}p)"
+NAME_TEMPLATE = ""                         # blank: a place name picked from the seed (PLACE_NAMES)
 DESCRIPTION_TEMPLATE = "{players}-player random map, {bases} bases each."
 CODE_IN_DESCRIPTION = True                 # add " Code <code> (bw_mapgen <version>)." to it
-TEMPLATE_FIELDS = ("tileset", "players", "seed", "code", "bases", "version", "rush", "spread")
+TEMPLATE_FIELDS = ("name", "tileset", "players", "seed", "code", "bases", "version", "rush", "spread")
+
+# names for maps whose name is left blank (the first fourteen are make_random_maps.py's)
+PLACE_NAMES = (
+    "Ashvale", "Briarwood", "Cinder Hollow", "Deepfern", "Emberglade", "Fallow Rise", "Gloomroot",
+    "Hearthmoss", "Ironvine", "Junglemere", "Kestrel Pass", "Lowmarsh", "Mirewatch", "Nettlecross",
+    "Ambergate", "Blackwater", "Coldharbor", "Dusk Basin", "Eastmarch", "Flintridge", "Greywater",
+    "Highfall", "Ivory Reach", "Jadecliff", "Kingsrest", "Lanternfen", "Mossgate", "Northwatch",
+    "Oakshade", "Pale Crossing", "Quarry Hill", "Redmoor", "Stonebrook", "Thornfield", "Umber Vale",
+    "Vesper Keep", "Willowmere", "Yarrow Bend", "Zephyr Point", "Ashfall", "Bramblecourt",
+    "Copperhead", "Drydock", "Eagle Rest", "Fernhollow", "Glasswater", "Hollowmere", "Irongate",
+    "Juniper Run", "Krakenfold", "Lostwood", "Marrowfield", "Nightfall", "Old Quarry", "Pinecrest",
+    "Ravenhold", "Saltmarsh", "Tidewater", "Underbridge", "Vinewatch", "Wolfden", "Yellowstone Ridge",
+)
+_BAD_FILE_CHARS = set('<>:"/\\|?*') | {chr(i) for i in range(32)}   # not allowed in Windows file names
+
+
+def place_name(n, seed):
+    """The name a map gets when none is given: fixed by players and seed."""
+    return PLACE_NAMES[stream(n, seed, "name") % len(PLACE_NAMES)]
 
 
 def fill_template(template, **fields):
-    """A map name or description template with {players}, {seed}, ... filled in. Raises
-    ValueError naming the placeholder if the template uses one that doesn't exist."""
-    try:
-        return template.format_map(fields)
-    except KeyError as e:
-        raise ValueError(f"unknown placeholder {{{e.args[0]}}} in {template!r}; "
-                         f"use {', '.join('{' + f + '}' for f in TEMPLATE_FIELDS)}") from None
-    except (ValueError, IndexError) as e:
-        raise ValueError(f"bad template {template!r}: {e} (write {{{{ and }}}} for literal braces)") from None
+    """A name or description as typed, with any known placeholder ({players}, {seed}, ...)
+    filled in. Anything else - unknown words in braces, stray braces - stays as written,
+    so whatever is typed works."""
+    import re
+
+    def sub(m):
+        if m.group(0) == "{{":
+            return "{"
+        if m.group(0) == "}}":
+            return "}"
+        key = m.group(1)
+        return str(fields[key]) if key in fields else m.group(0)
+    return re.sub(r"\{\{|\}\}|\{(\w+)\}", sub, template)
 
 
 def map_texts(P, n, seed, style, stats, code):
@@ -3744,28 +3767,43 @@ def map_texts(P, n, seed, style, stats, code):
     fields = dict(tileset=NICE[P.name], players=n, seed=seed, code=code,
                   bases=style.get("bases per player", 3), version=GENERATOR_VERSION,
                   rush=stats.get("rush", ""), spread=stats.get("rush spread", ""))
-    name = fill_template(NAME_TEMPLATE, **fields)
-    desc = fill_template(DESCRIPTION_TEMPLATE, **fields)
+    name = fill_template(NAME_TEMPLATE, **fields).strip() or place_name(n, seed)
+    desc = fill_template(DESCRIPTION_TEMPLATE, name=name, **fields).strip()
     if CODE_IN_DESCRIPTION and code not in desc:
         desc = (desc + " " if desc else "") + f"Code {code} (bw_mapgen {GENERATOR_VERSION})."
     return name, desc
 
 
+def map_file_stem(n, name):
+    """StarCraft's usual file naming, "(4)Lost Temple": the player count, then the map's
+    name, minus characters Windows doesn't allow in file names."""
+    clean = "".join(c for c in name if c not in _BAD_FILE_CHARS).strip().rstrip(".") or "Map"
+    return f"({n}){clean}"
+
+
+def map_file_base(out, n, name):
+    """map_file_stem() in folder out; if a run makes two maps with the same name, the later
+    ones get 2, 3, ... -> (path without extension, suffix)."""
+    for i in range(1, 1000):
+        suffix = "" if i == 1 else f" {i}"
+        base = os.path.join(out, map_file_stem(n, name) + suffix)
+        if not any(os.path.exists(base + ext) for ext in (".scm", ".scx", ".png")):
+            return base, suffix
+    raise ValueError(f"too many maps named {name!r} in {out}")
+
+
 def save_map(P, art, out, n, seed, m, r, style, stats, code):
-    tag = NICE[P.name]
-    bases = style.get("bases per player", 3)
     name, desc = map_texts(P, n, seed, style, stats, code)
-    safe = "".join(c for c in str(seed) if c.isalnum() or c in " ._-")      # text seeds in file names
-    base = os.path.join(out, f"({n}) Random {tag} {safe}" + (f" {bases} bases" if bases > 3 else ""))
+    base, suffix = map_file_base(out, n, name)
     ext = "scm" if P.era <= 4 else "scx"
     with contextlib.redirect_stdout(io.StringIO()):
-        kw = dict(name=name, terrain=r, description=desc)
+        kw = dict(name=name + suffix, terrain=r, description=desc)
         if ext == "scm":
             write_scm(m, f"{base}.scm", **kw)
         else:
             write_scx(m, f"{base}.scx", tileset="twilight", **kw)
     render_preview(art, m, r, f"{base}.png")
-    return [f"{base}.{ext}", f"{base}.png"]
+    return [f"{base}.{ext}", f"{base}.png"], name + suffix, desc
 
 
 # ---- seed search, optionally over several processes
@@ -3846,8 +3884,8 @@ def search(P, art, out, n, seeds, keep, target, log=print, expansions=0, jobs=1,
             code = map_code(P.name, n, seed, expansions, wall)
             info = dict(code=code, version=GENERATOR_VERSION, players=n, seed=seed, size=m.width,
                         spread=spread, **style, **stats, walls=[list(w) for w in getattr(m, "walls", [])])
-            info["name"], info["description"] = map_texts(P, n, seed, style, stats, code)
-            good.append((spread, seed, info, save_map(P, art, out, n, seed, m, r, style, stats, code)))
+            files, info["name"], info["description"] = save_map(P, art, out, n, seed, m, r, style, stats, code)
+            good.append((spread, seed, info, files))
             good.sort(key=lambda g: g[0])
             for *_, files in good[keep:]:
                 for f in files:
@@ -4105,10 +4143,11 @@ def main(argv=None):
     p.add_argument("--jobs", type=int, default=os.cpu_count() or 1,
                    help="seeds built at once (processes); results are the same for any value")
     p.add_argument("--name", default=NAME_TEMPLATE,
-                   help="map name shown in the game lobby; placeholders: "
-                        + ", ".join("{" + f + "}" for f in TEMPLATE_FIELDS))
+                   help="map name, used as typed (files are named like \"(4)Lost Temple.scm\"); "
+                        "blank: a place name picked from the seed. May use "
+                        + ", ".join("{" + f + "}" for f in TEMPLATE_FIELDS if f != "name"))
     p.add_argument("--description", default=DESCRIPTION_TEMPLATE,
-                   help="map description; same placeholders as --name")
+                   help="map description, used as typed; may use the same {...} as --name, and {name}")
     p.add_argument("--no-code-in-description", action="store_true",
                    help="don't add the map code and generator version to the description")
     p.add_argument("--quiet", action="store_true", help="only print the maps kept")
@@ -4139,13 +4178,6 @@ def main(argv=None):
     NATURAL_WALL = None if args.natural_wall == "random" else args.natural_wall
     NAME_TEMPLATE, DESCRIPTION_TEMPLATE = args.name, args.description
     CODE_IN_DESCRIPTION = not args.no_code_in_description
-    sample = dict(tileset="Jungle", players=2, seed=1, code="jungle-2p-1", bases=3,
-                  version=GENERATOR_VERSION, rush=170, spread=0.0)
-    for flag, template in (("--name", args.name), ("--description", args.description)):
-        try:
-            fill_template(template, **sample)
-        except ValueError as e:
-            p.error(f"{flag}: {e}")
     os.makedirs(args.out, exist_ok=True)
     P = Palette(args.tileset, args.tileset_dir)
     P.find_ramps(log=lambda *a: None)

@@ -12,6 +12,12 @@ version that made it. The version goes up whenever the generated maps change.
   lobby, with placeholders such as `{players}` and `{seed}`. The defaults are unchanged,
   so maps come out byte for byte as before.
 * `maps.json` also lists each map's name, description and file names.
+* Simpler naming. Names and descriptions are used exactly as typed: unknown words in braces
+  and stray braces no longer stop a run, and the app passes values so that a name starting
+  with `-` (like `-=Kurse=-`) isn't read as an option. A blank name gives a place name
+  picked from the seed, as `make_random_maps.py` did. Files are named the StarCraft way,
+  `(4)Ashvale.scm`, with ` 2`, ` 3` added when names repeat. A name saved by earlier
+  versions of the app (`Random {tileset} ({players}p)`) is read as blank.
 * The desktop app no longer crashes with `[xcb] Unknown sequence number` on Pythons whose Tk
   has X11 built in (uv's Python builds). Drag and drop stays off there, and the app and
   `--check` say why. `SCBW_MAPGEN_DND=0` or `=1` overrides this.

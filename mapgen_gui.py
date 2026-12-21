@@ -133,7 +133,7 @@ def build_args(s, out_dir, tileset_dir):
     if mode == "code":
         code = str(s.get("code", "")).strip()
         G.parse_code(code)                                     # raises ValueError if malformed
-        a += ["--code", code]
+        a.append("--code=" + code)
     else:
         tileset = s.get("tileset", "jungle")
         if tileset not in TILESETS:
@@ -151,7 +151,7 @@ def build_args(s, out_dir, tileset_dir):
             seed = str(s.get("seed", "")).strip()
             if not seed:
                 raise ValueError("type a seed (a number or any text)")
-            a += ["--seed", seed]
+            a.append("--seed=" + seed)                         # "=": a seed may start with "-"
         else:
             start = "random" if mode == "random" else str(int(s.get("seedStart", 1)))
             a += ["--seed-start", start, "--keep", str(max(1, int(s.get("keep", 1)))),
@@ -161,23 +161,24 @@ def build_args(s, out_dir, tileset_dir):
     a += ["--jobs", str(max(1, int(s.get("jobs") or (os.cpu_count() or 1))))]
     name = str(s.get("name", G.NAME_TEMPLATE))
     desc = str(s.get("description", G.DESCRIPTION_TEMPLATE))
-    G.fill_template(name, **SAMPLE)                            # raises ValueError naming the problem
-    G.fill_template(desc, **SAMPLE)
-    a += ["--name", name, "--description", desc]
+    # "--name=..." so a name starting with "-" (like -=Kurse=-) isn't read as an option
+    a += ["--name=" + name, "--description=" + desc]
     if not s.get("codeInDescription", True):
         a.append("--no-code-in-description")
     return a
 
 
+OLD_DEFAULT_NAME = "Random {tileset} ({players}p)"        # saved by earlier versions: now means blank
+
+
 def preview_texts(name, desc, with_code):
-    """What the name and description will look like, for the sample map. -> (name, desc, error)."""
-    try:
-        n, d = G.fill_template(name, **SAMPLE), G.fill_template(desc, **SAMPLE)
-    except ValueError as e:
-        return "", "", str(e)
+    """What the sample map (6 players, seed 20) would be called. -> (name, description, file name)."""
+    n = G.fill_template(name, **SAMPLE).strip() or G.place_name(SAMPLE["players"], SAMPLE["seed"])
+    d = G.fill_template(desc, name=n, **SAMPLE).strip()
     if with_code and SAMPLE["code"] not in d:
         d = (d + " " if d else "") + f"Code {SAMPLE['code']} (bw_mapgen {G.GENERATOR_VERSION})."
-    return n, d, ""
+    f = G.map_file_stem(SAMPLE["players"], n) + ".scm"
+    return n, d, f
 
 
 class Job:
@@ -330,9 +331,8 @@ def run_app(tileset_dir, maps_dir):
     style.configure("Bad.TLabel", foreground="#c0392b")
     style.configure("Warn.TLabel", foreground="#a06b00")
     style.configure("Accent.TButton", font=("TkDefaultFont", 10, "bold"))
-    style.configure("Chip.TButton", padding=(3, 0))
 
-    S = {"job": None, "results": [], "photo": None, "focus": "name", "last_lines": -1}
+    S = {"job": None, "results": [], "photo": None, "last_lines": -1}
     root.columnconfigure(0, weight=1, uniform="col")
     root.columnconfigure(1, weight=1, uniform="col")
     root.rowconfigure(0, weight=1)
@@ -475,21 +475,23 @@ def run_app(tileset_dir, maps_dir):
     ttk.Button(orow, text="Browse…", command=lambda: browse_out()).grid(row=0, column=1, padx=(6, 0))
 
     # ------------------------------------------------------------ 3 name & description
-    f3 = section(right, 0, "3 · Name & description", "Shown in the game's lobby. Placeholders are filled in for each map.")
-    ttk.Label(f3, text="Map name").grid(row=1, column=0, sticky="w")
-    name_var = tk.StringVar(value=s0.get("name", G.NAME_TEMPLATE))
+    f3 = section(right, 0, "3 · Name & description",
+                 "Shown in the game's lobby, as you type them. Files are named the StarCraft way: "
+                 "(players)Name.scm.")
+    ttk.Label(f3, text="Map name (leave blank for a place name, like Ashvale, picked for each map)").grid(
+        row=1, column=0, sticky="w")
+    saved_name = s0.get("name", G.NAME_TEMPLATE)
+    name_var = tk.StringVar(value="" if saved_name == OLD_DEFAULT_NAME else saved_name)
     name_entry = ttk.Entry(f3, textvariable=name_var)
     name_entry.grid(row=2, column=0, sticky="ew")
     ttk.Label(f3, text="Description").grid(row=3, column=0, sticky="w", pady=(6, 0))
     desc_text = tk.Text(f3, height=3, wrap="word", undo=True, font="TkDefaultFont", relief="solid", bd=1)
     desc_text.insert("1.0", s0.get("description", G.DESCRIPTION_TEMPLATE))
     desc_text.grid(row=4, column=0, sticky="ew")
-    chips = ttk.Frame(f3)
-    chips.grid(row=5, column=0, sticky="w", pady=(6, 0))
-    ttk.Label(chips, text="Insert:").pack(side="left", padx=(0, 4))
-    for fld in G.TEMPLATE_FIELDS:
-        ttk.Button(chips, text="{" + fld + "}", style="Chip.TButton", width=-1,
-                   command=lambda f=fld: insert_field(f)).pack(side="left", padx=1)
+    ttk.Label(f3, style="Sub.TLabel", wraplength=560, justify="left",
+              text="Optional: {players}, {seed}, {tileset}, {bases} or {rush} are filled in for each map, "
+                   "and {name} puts the map's name in the description. Anything else is used as typed."
+              ).grid(row=5, column=0, sticky="w", pady=(4, 0))
     with_code = tk.BooleanVar(value=s0.get("codeInDescription", True))
     ttk.Checkbutton(f3, text="Add the map code to the description (so the map can be rebuilt exactly)",
                     variable=with_code, command=lambda: update_preview()).grid(row=6, column=0, sticky="w", pady=(6, 0))
@@ -501,6 +503,8 @@ def run_app(tileset_dir, maps_dir):
     pv_name.grid(row=1, column=0, sticky="w")
     pv_desc = ttk.Label(pv, text="", wraplength=560, justify="left")
     pv_desc.grid(row=2, column=0, sticky="w")
+    pv_file = ttk.Label(pv, text="", style="Sub.TLabel", wraplength=560)
+    pv_file.grid(row=3, column=0, sticky="w", pady=(3, 0))
     text_msg = ttk.Label(f3, text="", wraplength=560, justify="left")
     text_msg.grid(row=8, column=0, sticky="w")
 
@@ -651,24 +655,13 @@ def run_app(tileset_dir, maps_dir):
             child.configure(state="disabled" if m == "code" else "normal")
         update_gen_state()
 
-    def insert_field(fld):
-        token = "{" + fld + "}"
-        if S["focus"] == "desc":
-            desc_text.insert("insert", token)
-            desc_text.focus_set()
-        else:
-            name_entry.insert("insert", token)
-            name_entry.focus_set()
-        update_preview()
-    name_entry.bind("<FocusIn>", lambda e: S.update(focus="name"))
-    desc_text.bind("<FocusIn>", lambda e: S.update(focus="desc"))
-
     def update_preview(*_):
         name, desc = name_var.get(), desc_text.get("1.0", "end-1c")
-        n, d, err = preview_texts(name, desc, with_code.get())
-        pv_name.configure(text=n or "(no name)")
+        n, d, f = preview_texts(name, desc, with_code.get())
+        pv_name.configure(text=n)
         pv_desc.configure(text=d or "(no description)")
-        warn = [err] if err else []
+        pv_file.configure(text="File: " + f + ("   (a different place name for each map)" if not name.strip() else ""))
+        warn = []
         if any(ord(c) > 255 for c in name + desc):
             warn.append("StarCraft can't show some of these characters; they'll appear as '?'.")
         set_msg(text_msg, "\n".join(warn), "warn" if warn else "")

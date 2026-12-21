@@ -16,6 +16,7 @@ import io
 import os
 import struct
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,6 +99,28 @@ class Layout(unittest.TestCase):
             self.assertEqual(sum(o.kind == "fourth" for o in b.objects), 6)
             return
         self.skipTest("no seed in 1-11 built both ways")
+
+
+class Names(unittest.TestCase):
+    def test_typed_text_is_kept(self):
+        self.assertEqual(G.fill_template("{players}p {nope} }{ {{x}}", players=4), "4p {nope} }{ {x}")
+        self.assertEqual(G.fill_template("-=Kurse=-"), "-=Kurse=-")
+
+    def test_place_names_are_fixed_by_seed(self):
+        self.assertEqual(G.place_name(4, 7), G.place_name(4, 7))
+        self.assertIn(G.place_name(4, 7), G.PLACE_NAMES)
+        self.assertGreater(len({G.place_name(4, s) for s in range(40)}), 15)
+
+    def test_file_names(self):
+        self.assertEqual(G.map_file_stem(4, "Lost Temple"), "(4)Lost Temple")
+        self.assertEqual(G.map_file_stem(2, 'v1/2? "Kurse": <x>|*.'), "(2)v12 Kurse x")
+        self.assertEqual(G.map_file_stem(3, "///"), "(3)Map")
+        with tempfile.TemporaryDirectory() as d:
+            base, suffix = G.map_file_base(d, 4, "Ashvale")
+            self.assertEqual((os.path.basename(base), suffix), ("(4)Ashvale", ""))
+            open(base + ".scm", "w").close()
+            base, suffix = G.map_file_base(d, 4, "Ashvale")
+            self.assertEqual((os.path.basename(base), suffix), ("(4)Ashvale 2", " 2"))
 
 
 class FileFormat(unittest.TestCase):

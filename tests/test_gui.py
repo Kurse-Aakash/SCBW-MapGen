@@ -44,8 +44,10 @@ class Arguments(unittest.TestCase):
 
     def test_search(self):
         a = U.build_args(self.base, "out", "ts")
+        self.assertIn("--name=My {players}p map", a)
+        self.assertIn("--description=Seed {seed}", a)
         for want in (["--players", "5", "8"], ["--expansions", "2"], ["--natural-wall", "moat"],
-                     ["--seed-start", "3"], ["--keep", "2"], ["--name", "My {players}p map"]):
+                     ["--seed-start", "3"], ["--keep", "2"]):
             i = a.index(want[0])
             self.assertEqual(a[i:i + len(want)], want)
         self.assertIn("--no-code-in-description", a)
@@ -53,15 +55,28 @@ class Arguments(unittest.TestCase):
     def test_modes(self):
         a = U.build_args(dict(self.base, seedMode="random"), "out", "ts")
         self.assertEqual(a[a.index("--seed-start") + 1], "random")
-        a = U.build_args(dict(self.base, seedMode="exact", seed="volcano"), "out", "ts")
-        self.assertEqual(a[a.index("--seed") + 1], "volcano")
+        a = U.build_args(dict(self.base, seedMode="exact", seed="-volcano"), "out", "ts")
+        self.assertIn("--seed=-volcano", a)
         a = U.build_args(dict(self.base, seedMode="code", code="jungle-7p-174-x2"), "out", "ts")
-        self.assertEqual(a[a.index("--code") + 1], "jungle-7p-174-x2")
+        self.assertIn("--code=jungle-7p-174-x2", a)
         self.assertNotIn("--players", a)
+
+    def test_any_name_is_accepted(self):
+        for name in ("-=Kurse=-", "{nope}", "Lost Temple }{", "v1/2?", ""):
+            a = U.build_args(dict(self.base, name=name, description=name), "out", "ts")
+            self.assertIn("--name=" + name, a)
+
+    def test_names_reach_the_generator_intact(self):
+        import bw_mapgen as G
+        p = G.argparse.ArgumentParser()
+        p.add_argument("--name")
+        p.add_argument("--seed")
+        args = p.parse_args(["--name=-=Kurse=-", "--seed=-5"])     # what build_args passes
+        self.assertEqual((args.name, args.seed), ("-=Kurse=-", "-5"))
 
     def test_rejects_bad_settings(self):
         for bad in (dict(players=[]), dict(players=[9]), dict(tileset="install"), dict(naturalWall="lava"),
-                    dict(name="{nope}"), dict(seedMode="exact", seed=" "), dict(seedMode="code", code="hello")):
+                    dict(seedMode="exact", seed=" "), dict(seedMode="code", code="hello")):
             with self.subTest(**{k: str(v) for k, v in bad.items()}):
                 with self.assertRaises(ValueError):
                     U.build_args(dict(self.base, **bad), "out", "ts")
@@ -92,11 +107,14 @@ class Dropped(unittest.TestCase):
 
 class Display(unittest.TestCase):
     def test_preview_texts(self):
-        n, d, err = U.preview_texts("Kurse {players}p #{seed}", "Rush {rush}.", True)
-        self.assertEqual((n, err), ("Kurse 6p #20", ""))
+        n, d, f = U.preview_texts("Kurse {players}p #{seed}", "Rush {rush}.", True)
+        self.assertEqual((n, f), ("Kurse 6p #20", "(6)Kurse 6p #20.scm"))
         self.assertTrue(d.startswith("Rush 171.") and "jungle-6p-20-x2" in d)
         self.assertEqual(U.preview_texts("x", "y {code}", True)[1], "y jungle-6p-20-x2")
-        self.assertIn("unknown placeholder", U.preview_texts("{oops}", "", False)[2])
+        self.assertEqual(U.preview_texts("{oops} }{", "", False)[0], "{oops} }{")      # typed text stays
+        n, d, f = U.preview_texts("", "Welcome to {name}", False)                     # blank: a place name
+        self.assertEqual(n, U.G.place_name(6, 20))
+        self.assertEqual((d, f), (f"Welcome to {n}", f"({6}){n}.scm"))
 
     def test_progress_summary(self):
         log = ["7 players (256x256, Jungle, 3 bases each), seeds 1-300:",

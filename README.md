@@ -78,9 +78,10 @@ The window has four sections:
    files. A table shows which tilesets are ready.
 2. **Map settings.** Tileset, players, bases per player, natural walls, seeds (search, a
    random start, an exact seed, or a map code), parallel jobs and the output folder.
-3. **Name and description.** These are what the game lobby shows. Placeholders such as
-   `{players}`, `{seed}` and `{code}` are filled in for each map, and a preview shows the
-   result. You can choose whether the map code is added to the description.
+3. **Name and description.** These are what the game lobby shows, used exactly as you
+   type them. Leave the name blank and each map gets a place name, like `Ashvale`. A
+   preview shows the name, the description and the file name. You can choose whether the
+   map code is added to the description.
 4. **Generate.** Live progress and a log, and Cancel. When the run finishes you get a list
    of the maps with a preview, and buttons to show the map file, open the preview, copy
    the map code or save the map somewhere else.
@@ -108,8 +109,9 @@ python3 bw_mapgen.py --code jungle-7p-174-x2            # rebuild a map from its
 
 Maps go into `maps/` (change it with `--out`). Each run writes:
 
-* `(N) Random Jungle SEED.scm`: the map. Open it in StarEdit or ScmDraft, or play it.
-* `(N) Random Jungle SEED.png`: a preview, with minerals in blue, geysers in green,
+* `(N)Name.scm`: the map, named the usual StarCraft way, e.g. `(4)Ashvale.scm`. Open it in
+  StarEdit or ScmDraft, or play it.
+* `(N)Name.png`: a preview, with minerals in blue, geysers in green,
   numbered start locations, and the planned natural walls (Barracks in orange, Supply
   Depots in yellow).
 * `maps.json`: the code, name, description, file names, layout choices and measurements
@@ -130,16 +132,21 @@ Maps go into `maps/` (change it with `--out`). Each run writes:
 | `--expansions` | 0 | 1 = a 4th base per player, 2 = a 4th and 5th (5-player maps then grow to 256×256) |
 | `--natural-wall` | `random` | force every natural's wall: `cliff`, `lake` or `moat` |
 | `--jobs` | all cores | seeds built at once; the maps kept are the same for any value |
-| `--name` | `Random {tileset} ({players}p)` | map name shown in the game lobby |
-| `--description` | `{players}-player random map, {bases} bases each.` | map description |
+| `--name` | blank: a place name | map name shown in the game lobby, used as typed |
+| `--description` | `{players}-player random map, {bases} bases each.` | map description, used as typed |
 | `--no-code-in-description` | | don't add the map code and generator version to the description |
 | `--check` | | check this machine's setup, print install commands for anything missing, and exit |
 | `--out` | `maps` | output folder |
 
-Names and descriptions can use `{tileset}`, `{players}`, `{seed}`, `{code}`, `{bases}`,
-`{version}`, `{rush}` and `{spread}`. For example,
-`--name "Kurse {tileset} {players}p #{seed}"` gives `Kurse Jungle 6p #20`. StarCraft shows
-only Latin-1 characters; anything else appears as `?`.
+Names and descriptions are used exactly as typed, for example `--name "Kurse's Jungle"`.
+Leave the name out and each map gets a place name picked from its seed (`Ashvale`,
+`Briarwood`, ...); the same map code always gets the same name. Files are named the usual
+StarCraft way, `(players)Name.scm`, leaving out only characters Windows can't use in file
+names. If one run makes two maps with the same name, the second gets a ` 2` added.
+Optionally, `{players}`, `{seed}`, `{tileset}`, `{bases}`, `{rush}`, `{spread}`, `{code}` and
+`{version}` are filled in for each map, and `{name}` puts the map's name in a description;
+anything else in braces stays as written. StarCraft shows only Latin-1 characters;
+anything else appears as `?`.
 
 ### Seeds and map codes
 
